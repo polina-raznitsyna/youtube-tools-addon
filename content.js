@@ -75,6 +75,10 @@
         })
       );
       (popup.querySelector("#items, tp-yt-paper-listbox") || popup).append(group);
+      // The dropdown has already fixed its size for YouTube's own items; refit it to include ours.
+      try {
+        popup.closest("tp-yt-iron-dropdown")?.wrappedJSObject?.refit?.();
+      } catch {}
     }
     return shown;
   }
