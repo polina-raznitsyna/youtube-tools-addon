@@ -20,11 +20,15 @@
     return `https://cobalt.meowing.de/#${encodeURIComponent(canonicalUrl(id))}`;
   }
 
+  // One line per segment: "1:23 text". The timestamp is taken by pattern because
+  // the new markup may nest a screen-reader label ("1 minute, 23 seconds") inside it.
   function readSegments(root) {
     return Array.from(root.querySelectorAll("ytd-transcript-segment-renderer, transcript-segment-view-model"))
       .map((row) => {
-        const text = row.querySelector(".segment-text, .ytwTranscriptSegmentViewModelText, span[role='text']");
-        return text?.textContent.replace(/\s+/g, " ").trim() || "";
+        const text = row.querySelector(".segment-text, .ytwTranscriptSegmentViewModelText, span[role='text']")?.textContent.replace(/\s+/g, " ").trim();
+        if (!text) return "";
+        const time = row.querySelector(".segment-timestamp, .ytwTranscriptSegmentViewModelTimestamp")?.textContent.match(/\d+(?::\d{2}){1,2}/)?.[0];
+        return time ? `${time} ${text}` : text;
       })
       .filter(Boolean);
   }
