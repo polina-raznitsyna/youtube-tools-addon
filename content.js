@@ -3,6 +3,7 @@
   const TRANSCRIPT_PANEL = 'ytd-engagement-panel-section-list-renderer[target-id*="transcript"], ytd-engagement-panel-section-list-renderer[panel-identifier*="transcript"]';
   let activeMenuVideo = null;
   let scheduled = 0;
+  let watchUntil = 0;
   let operation = null;
   let readyAt = Date.now() + 1200;
 
@@ -37,22 +38,29 @@
   }
 
   // Only the menu below the current video, never comments or channel menus.
+  // YouTube builds the popup only after the click, and may show it without any mutation
+  // the observer sees, so the popup is checked every frame for a second after the click.
   document.addEventListener("click", (event) => {
     if (!(event.target instanceof Element) || event.target.closest(".ytt-menu-group")) return;
     const menu = event.target.closest("ytd-menu-renderer");
     if (!menu) return;
     activeMenuVideo = menu.closest("ytd-watch-metadata, #meta-contents") ? currentId() : null;
+    watchUntil = activeMenuVideo ? performance.now() + 1000 : 0;
     scheduleMenus();
   }, true);
 
+  // Returns whether the items are in an open popup.
   function updateMenus() {
+    let shown = false;
     for (const popup of document.querySelectorAll("ytd-menu-popup-renderer")) {
       const existing = popup.querySelector(".ytt-menu-group");
       if (!activeMenuVideo || activeMenuVideo !== currentId()) {
         existing?.remove();
         continue;
       }
-      if (!visible(popup) || existing) continue;
+      if (!visible(popup)) continue;
+      shown = true;
+      if (existing) continue;
       const id = activeMenuVideo;
       const group = document.createElement("div");
       group.className = "ytt-menu-group";
@@ -68,13 +76,14 @@
       );
       (popup.querySelector("#items, tp-yt-paper-listbox") || popup).append(group);
     }
+    return shown;
   }
 
   function scheduleMenus() {
     if (scheduled) return;
     scheduled = requestAnimationFrame(() => {
       scheduled = 0;
-      updateMenus();
+      if (!updateMenus() && performance.now() < watchUntil) scheduleMenus();
     });
   }
 
