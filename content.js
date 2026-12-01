@@ -80,15 +80,14 @@
       group.className = "ytt-menu-group";
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", "YouTube Tools");
-      group.append(menuButton("Скачать видео через Cobalt", "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5", () => {
-        browser.runtime.sendMessage({ type: "open-cobalt" }).catch(showError);
-      }));
-      // The transcript is read from the watch page layout, so Shorts get only the download.
-      if (!onShorts()) {
-        group.append(menuButton("Скопировать транскрипт", "M6 3h9l4 4v14H5V3h1m8 0v5h5M8 12h8M8 16h6", () => {
+      group.append(
+        menuButton("Скачать видео через Cobalt", "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5", () => {
+          browser.runtime.sendMessage({ type: "open-cobalt" }).catch(showError);
+        }),
+        menuButton("Скопировать транскрипт", "M6 3h9l4 4v14H5V3h1m8 0v5h5M8 12h8M8 16h6", () => {
           getTranscript(id).catch(showError);
-        }));
-      }
+        })
+      );
       const list = popup.querySelector("#items, tp-yt-paper-listbox, yt-list-view-model") || popup;
       if (popup.matches("yt-sheet-view-model")) matchRows(group, list);
       list.append(group);
@@ -182,12 +181,34 @@
       .find((button) => /show transcript|показать (?:текст|расшифровку)|расшифровка видео/i.test(button.getAttribute("aria-label") || button.textContent));
   }
 
+  // The API answers for any video, Shorts included, without opening anything on the page.
+  // When YouTube breaks it, regular videos still get the transcript from the description panel.
   async function getTranscript(id) {
     if (operation) return;
     const controller = new AbortController();
     operation = controller;
     const { signal } = controller;
     showToast("Получаю транскрипт…", 0);
+    try {
+      let transcript;
+      try {
+        transcript = await browser.runtime.sendMessage({ type: "transcript" });
+      } catch (error) {
+        if (onShorts()) throw error;
+        transcript = await readTranscriptPanel(id, signal);
+      }
+      if (signal.aborted || currentId() !== id) return;
+      // clipboardWrite lets the content script copy without a fresh click, even after the waits above.
+      await navigator.clipboard.writeText(`${transcript.title}\n${canonicalUrl(id)}\n\n${transcript.text}\n`);
+      showToast("Транскрипт скопирован в буфер обмена.");
+    } catch (error) {
+      showError(error);
+    } finally {
+      if (operation === controller) operation = null;
+    }
+  }
+
+  async function readTranscriptPanel(id, signal) {
     let expandedDescription = false;
     try {
       const ready = await waitFor(() => {
@@ -226,16 +247,11 @@
       }, id, signal, 25000);
       if (!text) throw new Error("Текст субтитров не загрузился полностью. Попробуй ещё раз.");
       const title = document.querySelector("ytd-watch-metadata h1, #title h1")?.textContent.trim() || "YouTube transcript";
-      // clipboardWrite lets the content script copy without a fresh click, even after the waits above.
-      await navigator.clipboard.writeText(`${title}\n${canonicalUrl(id)}\n\n${text}\n`);
-      showToast("Транскрипт скопирован в буфер обмена.");
-    } catch (error) {
-      showError(error);
+      return { title, text };
     } finally {
       if (expandedDescription && currentId() === id) {
         document.querySelector("ytd-watch-metadata #collapse, #description-inline-expander #collapse")?.click();
       }
-      if (operation === controller) operation = null;
     }
   }
 

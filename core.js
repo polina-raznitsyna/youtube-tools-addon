@@ -33,5 +33,23 @@
       .filter(Boolean);
   }
 
-  globalThis.YouTubeTools = { videoId, canonicalUrl, cobaltUrl, readSegments };
+  // "1:23" or "1:02:03", the same as the transcript panel shows.
+  function formatTime(ms) {
+    const total = Math.floor(ms / 1000);
+    const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+    const pad = (n) => String(n).padStart(2, "0");
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  }
+
+  // Captions in YouTube's json3 format, one line per cue in the panel's "1:23 text" form.
+  function json3Lines(data) {
+    return (data.events || [])
+      .map((event) => {
+        const text = (event.segs || []).map((seg) => seg.utf8 || "").join("").replace(/\s+/g, " ").trim();
+        return text ? `${formatTime(event.tStartMs || 0)} ${text}` : "";
+      })
+      .filter(Boolean);
+  }
+
+  globalThis.YouTubeTools = { videoId, canonicalUrl, cobaltUrl, readSegments, json3Lines };
 })();
