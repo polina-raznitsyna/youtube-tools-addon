@@ -4,13 +4,13 @@
 
 ## Установка
 
-Скачать `youtube-tools-<версия>.xpi` из последнего [релиза](https://github.com/polina-raznitsyna/youtube-tools-addon/releases/latest) и открыть его в Zen. Дальше браузер обновляет расширение сам: проверяет раз в сутки, вручную через `about:addons` → шестерёнка → «Проверить наличие обновлений».
+Расширение сейчас выпускается без подписи Mozilla, поэтому сначала в Zen нужно разрешить неподписанные расширения: `about:config` → `xpinstall.signatures.required` = `false`. Потом скачать `youtube-tools-<версия>.xpi` из последнего [релиза](https://github.com/polina-raznitsyna/youtube-tools-addon/releases/latest) и открыть его в Zen. Дальше браузер обновляет расширение сам: проверяет раз в сутки, вручную через `about:addons` → шестерёнка → «Проверить наличие обновлений».
 
 ## Выпуск новой версии
 
-Поднять `version` в `manifest.json` и запушить в `main`. GitHub Actions подпишет расширение у Mozilla (канал unlisted: подпись без публикации в каталоге) и выложит релиз с `.xpi` и `updates.json`, на который смотрит `update_url`. Пуш без смены версии релиз не создаёт.
+Поднять `version` в `manifest.json` и запушить в `main`. GitHub Actions соберёт расширение и выложит релиз с `.xpi` и `updates.json`, на который смотрит `update_url`. Пуш без смены версии релиз не создаёт.
 
-Для подписи в репозитории нужны секреты `AMO_JWT_ISSUER` и `AMO_JWT_SECRET`: ключи API с https://addons.mozilla.org/developers/addon/api/key/.
+Подпись у Mozilla (канал unlisted) приостановлена: AMO заблокировал аккаунт и не даёт принять обновлённое соглашение. Ключи для неё лежат в секретах репозитория `AMO_JWT_ISSUER` и `AMO_JWT_SECRET`, вернуть подпись можно шагом `web-ext sign --channel=unlisted` вместо `web-ext build`.
 
 ## Разработка
 

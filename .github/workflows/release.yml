@@ -1,5 +1,5 @@
-# A new version in manifest.json on main gets signed by Mozilla (unlisted, not in the store)
-# and published as a GitHub release. Zen picks it up through update_url.
+# A new version in manifest.json on main is built and published as a GitHub release.
+# Zen picks it up through update_url.
 name: Release
 
 on:
@@ -30,18 +30,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Sign with Mozilla
+      # Mozilla signing (web-ext sign --channel=unlisted with secrets AMO_JWT_ISSUER and AMO_JWT_SECRET)
+      # is paused while AMO blocks the account; the unsigned build needs xpinstall.signatures.required = false.
+      - name: Build
         if: steps.version.outputs.skip != 'true'
-        run: |
-          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
-            echo "::error::Repository secrets AMO_JWT_ISSUER and AMO_JWT_SECRET are not set."
-            exit 1
-          fi
-          npx --yes web-ext@8 sign --channel=unlisted --source-dir=. --artifacts-dir=dist \
-            --ignore-files="README.md" --api-key="$AMO_JWT_ISSUER" --api-secret="$AMO_JWT_SECRET"
-        env:
-          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
-          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: npx --yes web-ext@8 build --source-dir=. --artifacts-dir=dist --ignore-files="README.md"
 
       - name: Publish release
         if: steps.version.outputs.skip != 'true'
@@ -49,7 +42,7 @@ jobs:
           version=${{ steps.version.outputs.version }}
           id=$(jq -r .browser_specific_settings.gecko.id manifest.json)
           xpi="youtube-tools-$version.xpi"
-          mv dist/*.xpi "$xpi"
+          mv dist/*.zip "$xpi"
           link="https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$xpi"
           jq -n --arg id "$id" --arg v "$version" --arg link "$link" \
             '{addons: {($id): {updates: [{version: $v, update_link: $link}]}}}' > updates.json
