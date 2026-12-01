@@ -11,6 +11,17 @@
     return videoId(location.href);
   }
 
+  function onShorts() {
+    return location.pathname.startsWith("/shorts/");
+  }
+
+  // The "⋯" on a Short, told apart from Remix and other buttons that may also open a sheet.
+  function isMoreButton(button) {
+    if (button.closest("#menu-button")) return true;
+    const label = button.getAttribute("aria-label") || button.querySelector("[aria-label]")?.getAttribute("aria-label") || "";
+    return /ещ[её]|другие действия|more/i.test(label);
+  }
+
   function visible(element) {
     return !element.closest('[hidden], [aria-hidden="true"]') && element.getClientRects().length > 0;
   }
@@ -37,14 +48,17 @@
     return button;
   }
 
-  // Only the menu below the current video, never comments or channel menus.
+  // Only the menu below the current video or on the current Short, never comments or channel menus.
   // YouTube builds the popup only after the click, and may show it without any mutation
   // the observer sees, so the popup is checked every frame for a second after the click.
   document.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element) || event.target.closest(".ytt-menu-group")) return;
-    const menu = event.target.closest("ytd-menu-renderer");
-    if (!menu) return;
-    activeMenuVideo = menu.closest("ytd-watch-metadata, #meta-contents") ? currentId() : null;
+    if (!(event.target instanceof Element) || event.target.closest(".ytt-menu-group, ytd-popup-container")) return;
+    const button = event.target.closest("ytd-menu-renderer, button, [role='button']");
+    if (!button) return;
+    const videoMenu = onShorts()
+      ? button.closest("ytd-shorts") && !button.closest("ytd-engagement-panel-section-list-renderer") && isMoreButton(button)
+      : button.closest("ytd-menu-renderer")?.closest("ytd-watch-metadata, #meta-contents");
+    activeMenuVideo = videoMenu ? currentId() : null;
     watchUntil = activeMenuVideo ? performance.now() + 1000 : 0;
     scheduleMenus();
   }, true);
@@ -52,7 +66,7 @@
   // Returns whether the items are in an open popup.
   function updateMenus() {
     let shown = false;
-    for (const popup of document.querySelectorAll("ytd-menu-popup-renderer")) {
+    for (const popup of document.querySelectorAll("ytd-menu-popup-renderer, ytd-popup-container yt-sheet-view-model")) {
       const existing = popup.querySelector(".ytt-menu-group");
       if (!activeMenuVideo || activeMenuVideo !== currentId()) {
         existing?.remove();
@@ -66,21 +80,44 @@
       group.className = "ytt-menu-group";
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", "YouTube Tools");
-      group.append(
-        menuButton("Скачать видео через Cobalt", "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5", () => {
-          browser.runtime.sendMessage({ type: "open-cobalt" }).catch(showError);
-        }),
-        menuButton("Скопировать транскрипт", "M6 3h9l4 4v14H5V3h1m8 0v5h5M8 12h8M8 16h6", () => {
+      group.append(menuButton("Скачать видео через Cobalt", "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5", () => {
+        browser.runtime.sendMessage({ type: "open-cobalt" }).catch(showError);
+      }));
+      // The transcript is read from the watch page layout, so Shorts get only the download.
+      if (!onShorts()) {
+        group.append(menuButton("Скопировать транскрипт", "M6 3h9l4 4v14H5V3h1m8 0v5h5M8 12h8M8 16h6", () => {
           getTranscript(id).catch(showError);
-        })
-      );
-      (popup.querySelector("#items, tp-yt-paper-listbox") || popup).append(group);
+        }));
+      }
+      const list = popup.querySelector("#items, tp-yt-paper-listbox, yt-list-view-model") || popup;
+      if (popup.matches("yt-sheet-view-model")) matchRows(group, list);
+      list.append(group);
       // The dropdown has already fixed its size for YouTube's own items; refit it to include ours.
       try {
         popup.closest("tp-yt-iron-dropdown")?.wrappedJSObject?.refit?.();
       } catch {}
     }
     return shown;
+  }
+
+  // The newer sheet menus (Shorts) have taller rows than the classic one;
+  // the items copy the height, font and icon offsets of YouTube's first row.
+  function matchRows(group, list) {
+    const row = list.querySelector("yt-list-item-view-model");
+    const icon = row?.querySelector("svg, yt-icon");
+    const text = row?.querySelector("[class*='title'], [class*='Title']");
+    if (!row || !icon || !text) return;
+    const rowBox = row.getBoundingClientRect();
+    const iconBox = icon.getBoundingClientRect();
+    const textBox = text.getBoundingClientRect();
+    if (!rowBox.height || !iconBox.width) return;
+    const vars = {
+      "--ytt-row-height": `${rowBox.height}px`,
+      "--ytt-padding": `${iconBox.left - rowBox.left}px`,
+      "--ytt-gap": `${textBox.left - iconBox.right}px`,
+      "--ytt-font": getComputedStyle(text).font
+    };
+    for (const [name, value] of Object.entries(vars)) group.style.setProperty(name, value);
   }
 
   function scheduleMenus() {

@@ -3,8 +3,8 @@
   function videoId(value) {
     try {
       const url = new URL(value);
-      if (url.protocol !== "https:" || url.hostname !== "www.youtube.com" || url.pathname !== "/watch") return null;
-      const id = url.searchParams.get("v");
+      if (url.protocol !== "https:" || url.hostname !== "www.youtube.com") return null;
+      const id = url.pathname === "/watch" ? url.searchParams.get("v") : url.pathname.match(/^\/shorts\/([^/]+)\/?$/)?.[1];
       return id && /^[\w-]{11}$/.test(id) ? id : null;
     } catch {
       return null;
